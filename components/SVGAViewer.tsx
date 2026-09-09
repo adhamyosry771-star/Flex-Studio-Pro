@@ -16,7 +16,12 @@ import {
   Maximize2,
   Minimize2,
   RotateCcw,
-  Plus
+  Plus,
+  ZoomIn,
+  ZoomOut,
+  Scaling,
+  Link,
+  Unlink
 } from 'lucide-react';
 import pako from 'pako';
 import { parse } from 'protobufjs';
@@ -40,11 +45,90 @@ export const SVGAViewer: React.FC<SVGAViewerProps> = ({ file, onClear, originalF
   }, [status]);
   const [isLoop] = useState(true);
   const [bgColor, setBgColor] = useState('#0f172a');
+  const [frameScale, setFrameScale] = useState<number>(100);
+  const [videoSize, setVideoSize] = useState<{width: number, height: number} | null>(null);
+  const [customWidth, setCustomWidth] = useState<number | ''>('');
+  const [customHeight, setCustomHeight] = useState<number | ''>('');
+  const [lockAspect, setLockAspect] = useState<boolean>(true);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const [isOverflowing, setIsOverflowing] = useState<boolean>(false);
+
+  useEffect(() => {
+    const checkOverflow = () => {
+      if (!viewportRef.current) return;
+      const targetW = typeof customWidth === 'number' && customWidth > 0 
+        ? customWidth 
+        : (videoSize ? Math.round((videoSize.width * frameScale) / 100) : 0);
+      const targetH = typeof customHeight === 'number' && customHeight > 0 
+        ? customHeight 
+        : (videoSize ? Math.round((videoSize.height * frameScale) / 100) : 0);
+
+      const clientW = viewportRef.current.clientWidth;
+      const clientH = viewportRef.current.clientHeight;
+
+      if (targetW > 0 && targetH > 0 && clientW > 0 && clientH > 0) {
+        const overflows = (targetW + 64 > clientW) || (targetH + 64 > clientH);
+        setIsOverflowing(overflows);
+      } else {
+        setIsOverflowing(false);
+      }
+    };
+
+    checkOverflow();
+
+    const el = viewportRef.current;
+    if (!el) return;
+
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(() => {
+        checkOverflow();
+      });
+      resizeObserver.observe(el);
+    }
+
+    window.addEventListener('resize', checkOverflow);
+    return () => {
+      if (resizeObserver) resizeObserver.disconnect();
+      window.removeEventListener('resize', checkOverflow);
+    };
+  }, [customWidth, customHeight, frameScale, videoSize]);
+
+  const handleWidthChange = (val: number | '') => {
+    setCustomWidth(val);
+    if (typeof val === 'number' && val > 0 && videoSize && videoSize.width > 0) {
+      if (lockAspect) {
+        const computedH = Math.round((val * videoSize.height) / videoSize.width);
+        setCustomHeight(computedH);
+      }
+      const computedScale = Math.round((val / videoSize.width) * 100);
+      setFrameScale(computedScale);
+    }
+  };
+
+  const handleHeightChange = (val: number | '') => {
+    setCustomHeight(val);
+    if (typeof val === 'number' && val > 0 && videoSize && videoSize.height > 0) {
+      if (lockAspect) {
+        const computedW = Math.round((val * videoSize.width) / videoSize.height);
+        setCustomWidth(computedW);
+      }
+      const computedScale = Math.round((val / videoSize.height) * 100);
+      setFrameScale(computedScale);
+    }
+  };
+
+  const handleScalePreset = (s: number) => {
+    setFrameScale(s);
+    if (videoSize) {
+      setCustomWidth(Math.round((videoSize.width * s) / 100));
+      setCustomHeight(Math.round((videoSize.height * s) / 100));
+    }
+  };
   const [hasAudio, setHasAudio] = useState(false);
   const [progress, setProgress] = useState(0);
   const [currentFrame, setCurrentFrame] = useState(0);
   const [totalFrames, setTotalFrames] = useState(0);
-  const [videoSize, setVideoSize] = useState<{width: number, height: number} | null>(null);
   const [assets, setAssets] = useState<{id: string, data: string}[]>([]);
   const [exporting, setExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState(0);
@@ -498,6 +582,32 @@ export const SVGAViewer: React.FC<SVGAViewerProps> = ({ file, onClear, originalF
   }, []);
 
   useEffect(() => {
+    if (!videoSize || !containerRef.current) return;
+    const targetWidth = typeof customWidth === 'number' && customWidth > 0 
+      ? customWidth 
+      : Math.round((videoSize.width * frameScale) / 100);
+    const targetHeight = typeof customHeight === 'number' && customHeight > 0 
+      ? customHeight 
+      : Math.round((videoSize.height * frameScale) / 100);
+
+    if (containerRef.current) {
+      containerRef.current.style.width = `${targetWidth}px`;
+      containerRef.current.style.height = `${targetHeight}px`;
+
+      if (playerRef.current) {
+        try {
+          playerRef.current.setContentMode('Fill');
+          if (statusRef.current === PlayerStatus.PAUSED) {
+            playerRef.current.stepToFrame(currentFrame, false);
+          }
+        } catch (e) {
+          console.warn('Error adjusting content mode on scale change:', e);
+        }
+      }
+    }
+  }, [frameScale, customWidth, customHeight, videoSize]);
+
+  useEffect(() => {
     let isMounted = true;
     let player: any = null;
 
@@ -758,7 +868,10 @@ export const SVGAViewer: React.FC<SVGAViewerProps> = ({ file, onClear, originalF
             width: videoItem.videoSize.width,
             height: videoItem.videoSize.height
           });
+          setCustomWidth(videoItem.videoSize.width);
+          setCustomHeight(videoItem.videoSize.height);
           setTotalFrames(videoItem.frames);
+          player.setContentMode('Fill');
           player.setVideoItem(videoItem);
 
           // audioPlayer.stop is now dynamically intercepted and handled upon assignment!
@@ -1488,15 +1601,21 @@ export const SVGAViewer: React.FC<SVGAViewerProps> = ({ file, onClear, originalF
       } catch (e) {}
 
       const { width, height } = videoItemRef.current.videoSize;
+      const exportWidth = typeof customWidth === 'number' && customWidth > 0 
+        ? customWidth 
+        : Math.round((width * frameScale) / 100);
+      const exportHeight = typeof customHeight === 'number' && customHeight > 0 
+        ? customHeight 
+        : Math.round((height * frameScale) / 100);
       const zip = new JSZip();
 
       const exportContainer = document.createElement('div');
       exportContainer.style.position = 'fixed';
       exportContainer.style.left = '-9999px';
       exportContainer.style.top = '-9999px';
-      exportContainer.style.width = `${width}px`;
-      exportContainer.style.height = `${height}px`;
-      exportContainer.style.backgroundColor = bgColor;
+      exportContainer.style.width = `${exportWidth}px`;
+      exportContainer.style.height = `${exportHeight}px`;
+      exportContainer.style.backgroundColor = 'transparent';
       document.body.appendChild(exportContainer);
 
       const SVGA = (window as any).SVGA;
@@ -1601,9 +1720,17 @@ export const SVGAViewer: React.FC<SVGAViewerProps> = ({ file, onClear, originalF
         
         const canvas = exportContainer.querySelector('canvas');
         if (canvas) {
-          const dataUrl = canvas.toDataURL('image/png', 1.0);
-          const base64Data = dataUrl.replace(/^data:image\/(png|jpg);base64,/, "");
-          zip.file(`frame_${i.toString().padStart(5, '0')}.png`, base64Data, {base64: true});
+          const outCanvas = document.createElement('canvas');
+          outCanvas.width = exportWidth;
+          outCanvas.height = exportHeight;
+          const outCtx = outCanvas.getContext('2d');
+          if (outCtx) {
+            outCtx.clearRect(0, 0, exportWidth, exportHeight);
+            outCtx.drawImage(canvas, 0, 0, exportWidth, exportHeight);
+            const dataUrl = outCanvas.toDataURL('image/png', 1.0);
+            const base64Data = dataUrl.replace(/^data:image\/(png|jpg);base64,/, "");
+            zip.file(`frame_${i.toString().padStart(5, '0')}.png`, base64Data, {base64: true});
+          }
         }
         setExportProgress(Math.round(((i + 1) / totalFrames) * 100));
       }
@@ -1676,6 +1803,12 @@ export const SVGAViewer: React.FC<SVGAViewerProps> = ({ file, onClear, originalF
 
       const width = videoItem.videoSize.width;
       const height = videoItem.videoSize.height;
+      const exportWidth = typeof customWidth === 'number' && customWidth > 0 
+        ? customWidth 
+        : Math.round((width * frameScale) / 100);
+      const exportHeight = typeof customHeight === 'number' && customHeight > 0 
+        ? customHeight 
+        : Math.round((height * frameScale) / 100);
       const fps = videoItem.FPS || 30;
       const totalFrames = videoItem.frames;
       const duration = totalFrames / fps;
@@ -1708,8 +1841,8 @@ export const SVGAViewer: React.FC<SVGAViewerProps> = ({ file, onClear, originalF
     app.beginUndoGroup("Import SVGA");
 
     var compName = "${fileNameWithoutExt}";
-    var compWidth = ${width};
-    var compHeight = ${height};
+    var compWidth = ${exportWidth};
+    var compHeight = ${exportHeight};
     var compPixelAspect = 1;
     var compDuration = ${duration};
     var compFPS = ${fps};
@@ -1826,7 +1959,13 @@ export const SVGAViewer: React.FC<SVGAViewerProps> = ({ file, onClear, originalF
   };
 
   const downloadModifiedSVGA = async () => {
-    if (hiddenAssets.size === 0 && Object.keys(replacedAssetsPart1).length === 0 && Object.keys(replacedAssetsPart2).length === 0) {
+    const isResized = videoItemRef.current?.videoSize && (
+      (typeof customWidth === 'number' && customWidth > 0 && customWidth !== videoItemRef.current.videoSize.width) ||
+      (typeof customHeight === 'number' && customHeight > 0 && customHeight !== videoItemRef.current.videoSize.height) ||
+      frameScale !== 100
+    );
+
+    if (!isResized && hiddenAssets.size === 0 && Object.keys(replacedAssetsPart1).length === 0 && Object.keys(replacedAssetsPart2).length === 0) {
       const a = document.createElement('a');
       a.href = file.url;
       a.download = file.name;
@@ -1868,6 +2007,57 @@ export const SVGAViewer: React.FC<SVGAViewerProps> = ({ file, onClear, originalF
         
         const zip = await JSZip.loadAsync(buffer);
         setExportProgress(60);
+
+        if (zip.file('spec.json')) {
+          const specText = await zip.file('spec.json')!.async('string');
+          try {
+            const specObj = JSON.parse(specText);
+            if (specObj.movie) {
+              if (videoItemRef.current?.videoSize) {
+                const origW = videoItemRef.current.videoSize.width;
+                const origH = videoItemRef.current.videoSize.height;
+                const exportW = typeof customWidth === 'number' && customWidth > 0 
+                  ? customWidth 
+                  : Math.round((origW * frameScale) / 100);
+                const exportH = typeof customHeight === 'number' && customHeight > 0 
+                  ? customHeight 
+                  : Math.round((origH * frameScale) / 100);
+
+                specObj.movie.viewBoxWidth = exportW;
+                specObj.movie.viewBoxHeight = exportH;
+
+                const scaleX = origW > 0 ? exportW / origW : 1;
+                const scaleY = origH > 0 ? exportH / origH : 1;
+
+                if ((Math.abs(scaleX - 1) > 0.0001 || Math.abs(scaleY - 1) > 0.0001) && specObj.sprites) {
+                  specObj.sprites.forEach((sprite: any) => {
+                    if (sprite.frames) {
+                      sprite.frames.forEach((frame: any) => {
+                        if (frame.layout) {
+                          frame.layout.x = (frame.layout.x || 0) * scaleX;
+                          frame.layout.y = (frame.layout.y || 0) * scaleY;
+                          frame.layout.width = (frame.layout.width || 0) * scaleX;
+                          frame.layout.height = (frame.layout.height || 0) * scaleY;
+                        }
+                        if (frame.transform) {
+                          frame.transform.a = (frame.transform.a ?? 1) * scaleX;
+                          frame.transform.b = (frame.transform.b ?? 0) * scaleY;
+                          frame.transform.c = (frame.transform.c ?? 0) * scaleX;
+                          frame.transform.d = (frame.transform.d ?? 1) * scaleY;
+                          frame.transform.tx = (frame.transform.tx || 0) * scaleX;
+                          frame.transform.ty = (frame.transform.ty || 0) * scaleY;
+                        }
+                      });
+                    }
+                  });
+                }
+                zip.file('spec.json', JSON.stringify(specObj));
+              }
+            }
+          } catch (e) {
+            console.warn("Error parsing spec.json in SVGA ZIP:", e);
+          }
+        }
 
         hiddenAssets.forEach(assetId => {
           const possibleNames = [assetId, `${assetId}.png`, `${assetId}.jpg`, `${assetId}.jpeg`];
@@ -1935,6 +2125,58 @@ export const SVGAViewer: React.FC<SVGAViewerProps> = ({ file, onClear, originalF
         
         setExportProgress(70);
         setExportStatus('جاري تطبيق التعديلات...');
+
+        if (message.params && videoItemRef.current?.videoSize) {
+          const origWidth = videoItemRef.current.videoSize.width;
+          const origHeight = videoItemRef.current.videoSize.height;
+          const exportWidth = typeof customWidth === 'number' && customWidth > 0 
+            ? customWidth 
+            : Math.round((origWidth * frameScale) / 100);
+          const exportHeight = typeof customHeight === 'number' && customHeight > 0 
+            ? customHeight 
+            : Math.round((origHeight * frameScale) / 100);
+
+          const scaleX = origWidth > 0 ? exportWidth / origWidth : 1;
+          const scaleY = origHeight > 0 ? exportHeight / origHeight : 1;
+
+          message.params.viewBoxWidth = exportWidth;
+          message.params.viewBoxHeight = exportHeight;
+
+          if ((Math.abs(scaleX - 1) > 0.0001 || Math.abs(scaleY - 1) > 0.0001) && message.sprites) {
+            message.sprites.forEach((sprite: any) => {
+              if (sprite.frames) {
+                sprite.frames.forEach((frame: any) => {
+                  if (frame.layout) {
+                    if (typeof frame.layout.x === 'number') frame.layout.x *= scaleX;
+                    if (typeof frame.layout.y === 'number') frame.layout.y *= scaleY;
+                    if (typeof frame.layout.width === 'number') frame.layout.width *= scaleX;
+                    if (typeof frame.layout.height === 'number') frame.layout.height *= scaleY;
+                  }
+                  if (frame.transform) {
+                    if (typeof frame.transform.a === 'number') frame.transform.a *= scaleX;
+                    if (typeof frame.transform.b === 'number') frame.transform.b *= scaleY;
+                    if (typeof frame.transform.c === 'number') frame.transform.c *= scaleX;
+                    if (typeof frame.transform.d === 'number') frame.transform.d *= scaleY;
+                    if (typeof frame.transform.tx === 'number') frame.transform.tx *= scaleX;
+                    if (typeof frame.transform.ty === 'number') frame.transform.ty *= scaleY;
+                  }
+                  if (frame.shapes) {
+                    frame.shapes.forEach((shape: any) => {
+                      if (shape.transform) {
+                        if (typeof shape.transform.a === 'number') shape.transform.a *= scaleX;
+                        if (typeof shape.transform.b === 'number') shape.transform.b *= scaleY;
+                        if (typeof shape.transform.c === 'number') shape.transform.c *= scaleX;
+                        if (typeof shape.transform.d === 'number') shape.transform.d *= scaleY;
+                        if (typeof shape.transform.tx === 'number') shape.transform.tx *= scaleX;
+                        if (typeof shape.transform.ty === 'number') shape.transform.ty *= scaleY;
+                      }
+                    });
+                  }
+                });
+              }
+            });
+          }
+        }
 
         if (message.images) {
           hiddenAssets.forEach(assetId => {
@@ -2121,18 +2363,48 @@ export const SVGAViewer: React.FC<SVGAViewerProps> = ({ file, onClear, originalF
           </div>
         </div>
 
-        <div className="flex-1 relative transition-colors duration-500 flex items-center justify-center m-4 rounded-[2rem] border border-slate-800/30 overflow-hidden" style={{ backgroundColor: bgColor }}>
+        <div 
+          ref={viewportRef}
+          className={`flex-1 relative transition-colors duration-500 flex items-center justify-center m-4 rounded-[2rem] border border-slate-800/30 ${
+            isOverflowing 
+              ? 'overflow-auto scrollbar-thin scrollbar-thumb-slate-700/50 scrollbar-track-transparent' 
+              : 'overflow-hidden'
+          }`} 
+          style={{ backgroundColor: bgColor }}
+        >
           {status === PlayerStatus.LOADING && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 z-10 bg-slate-900/50">
               <div className="w-12 h-12 border-4 border-blue-500/20 border-t-blue-500 rounded-full animate-spin"></div>
               <p className="text-[10px] text-slate-400 font-bold tracking-widest uppercase">جاري تهيئة العرض...</p>
             </div>
           )}
-          <div 
-            id="svga-player-container"
-            ref={containerRef} 
-            className="w-full h-full pointer-events-none flex items-center justify-center relative overflow-hidden" 
-          />
+
+          <div className="m-auto flex items-center justify-center p-8 transition-all duration-300 ease-out">
+            <div 
+              id="svga-player-container-frame"
+              className="relative flex items-center justify-center transition-all duration-300 ease-out overflow-hidden"
+              style={{
+                width: typeof customWidth === 'number' && customWidth > 0 
+                  ? `${customWidth}px` 
+                  : (videoSize ? `${Math.round((videoSize.width * frameScale) / 100)}px` : 'auto'),
+                height: typeof customHeight === 'number' && customHeight > 0 
+                  ? `${customHeight}px` 
+                  : (videoSize ? `${Math.round((videoSize.height * frameScale) / 100)}px` : 'auto'),
+                minWidth: typeof customWidth === 'number' && customWidth > 0 
+                  ? `${customWidth}px` 
+                  : (videoSize ? `${Math.round((videoSize.width * frameScale) / 100)}px` : 'auto'),
+                minHeight: typeof customHeight === 'number' && customHeight > 0 
+                  ? `${customHeight}px` 
+                  : (videoSize ? `${Math.round((videoSize.height * frameScale) / 100)}px` : 'auto'),
+              }}
+            >
+              <div 
+                id="svga-player-container"
+                ref={containerRef} 
+                className="w-full h-full pointer-events-none flex items-center justify-center relative overflow-hidden" 
+              />
+            </div>
+          </div>
         </div>
 
         <div className="p-8 bg-slate-900/50 border-t border-slate-800 z-30">
@@ -2144,10 +2416,65 @@ export const SVGAViewer: React.FC<SVGAViewerProps> = ({ file, onClear, originalF
               </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-6">
-              <div></div>
+            <div className="flex flex-col lg:flex-row items-center justify-between gap-6">
+              {/* Composition Size Direct Pixel Controls */}
+              <div className="flex flex-col items-center lg:items-start gap-3 w-full lg:w-auto">
+                <div className="flex items-center gap-2">
+                  <Scaling size={14} className="text-indigo-400" />
+                  <span className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">
+                    حجم الإطار (Dimensions)
+                  </span>
+                </div>
+
+                {/* Direct Pixel Size Inputs */}
+                <div className="flex items-center gap-2 bg-slate-900/50 p-2 rounded-2xl border border-slate-800/50">
+                  <div className="flex items-center gap-1.5 bg-slate-900/50 px-2.5 py-1 rounded-xl border border-slate-800/50">
+                    <span className="text-[10px] text-slate-400 font-bold">العرض:</span>
+                    <input
+                      type="number"
+                      value={customWidth}
+                      onChange={(e) => handleWidthChange(e.target.value === '' ? '' : Number(e.target.value))}
+                      placeholder="336"
+                      className="w-16 bg-transparent text-xs font-mono font-bold text-white focus:outline-none text-center"
+                    />
+                    <span className="text-[10px] text-slate-500">px</span>
+                  </div>
+
+                  <button
+                    onClick={() => setLockAspect(!lockAspect)}
+                    className={`p-1.5 rounded-xl border transition-all ${
+                      lockAspect
+                        ? 'bg-indigo-500/20 text-indigo-400 border-indigo-500/30'
+                        : 'bg-slate-900/50 text-slate-500 border-slate-800/50 hover:text-slate-300'
+                    }`}
+                    title={lockAspect ? 'ربط نسبة العرض إلى الارتفاع (مفعّل)' : 'فك ربط نسبة العرض إلى الارتفاع'}
+                  >
+                    {lockAspect ? <Link size={14} /> : <Unlink size={14} />}
+                  </button>
+
+                  <div className="flex items-center gap-1.5 bg-slate-900/50 px-2.5 py-1 rounded-xl border border-slate-800/50">
+                    <span className="text-[10px] text-slate-400 font-bold">الارتفاع:</span>
+                    <input
+                      type="number"
+                      value={customHeight}
+                      onChange={(e) => handleHeightChange(e.target.value === '' ? '' : Number(e.target.value))}
+                      placeholder="336"
+                      className="w-16 bg-transparent text-xs font-mono font-bold text-white focus:outline-none text-center"
+                    />
+                    <span className="text-[10px] text-slate-500">px</span>
+                  </div>
+
+                  <button
+                    onClick={() => handleScalePreset(100)}
+                    className="p-2 text-slate-400 hover:text-indigo-400 hover:bg-indigo-500/10 rounded-xl transition-all border border-slate-800/50 bg-slate-900/50"
+                    title="إعادة ضبط حجم الإطار إلى الأصلي"
+                  >
+                    <RotateCcw size={14} />
+                  </button>
+                </div>
+              </div>
               
-              <div className="flex flex-col items-center sm:items-end gap-3">
+              <div className="flex flex-col items-center lg:items-end gap-3 w-full lg:w-auto">
                 <span className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">لون خلفية العرض</span>
                 <div className="flex gap-2 bg-slate-900/20 p-2 rounded-2xl border border-slate-800/50">
                   {bgOptions.map(opt => (

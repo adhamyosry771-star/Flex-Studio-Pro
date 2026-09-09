@@ -5,9 +5,11 @@ import { useAuth } from './AuthContext';
 import { normalizeDecoratedText } from '../utils';
 import { motion } from 'motion/react';
 
+export type ViewType = 'viewer' | 'pag-viewer' | 'vab' | 'mp4-alpha' | 'apng-creator' | 'converter' | 'format-converter' | 'image-editor' | 'matcher' | 'admin' | 'profile';
+
 interface HeaderProps {
-  currentView?: 'viewer' | 'pag-viewer' | 'apng-creator' | 'converter' | 'format-converter' | 'image-editor' | 'matcher' | 'admin' | 'profile';
-  setCurrentView?: (view: 'viewer' | 'pag-viewer' | 'apng-creator' | 'converter' | 'format-converter' | 'image-editor' | 'matcher' | 'admin' | 'profile') => void;
+  currentView?: ViewType;
+  setCurrentView?: (view: ViewType) => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({ currentView = 'viewer', setCurrentView }) => {
@@ -51,56 +53,68 @@ export const Header: React.FC<HeaderProps> = ({ currentView = 'viewer', setCurre
           </div>
         </div>
 
-        {/* Navigation (Center) - Wrapping nicely instead of overflowing */}
-        <div className="flex items-center justify-center flex-wrap gap-1.5 sm:gap-2.5 py-1 px-1 max-w-full">
+        {/* Navigation (Center) - Strict single row without wrapping */}
+        <div className="flex items-center justify-center flex-nowrap overflow-x-auto no-scrollbar gap-1 sm:gap-1.5 py-1 px-1 max-w-full">
           {setCurrentView && (
             <>
               <button
                 onClick={() => setCurrentView('viewer')}
-                className={`whitespace-nowrap px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-full text-[10px] sm:text-xs font-bold transition-all ${currentView === 'viewer' ? 'bg-blue-500/20 border border-blue-500/30 text-blue-300 shadow-[0_0_15px_rgba(59,130,246,0.15)]' : 'bg-slate-800/40 text-slate-400 hover:bg-slate-800/60 hover:text-slate-200 border border-transparent'}`}
+                className={`shrink-0 whitespace-nowrap px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-full text-[10.5px] sm:text-[11px] font-bold transition-all ${currentView === 'viewer' ? 'bg-blue-500/20 border border-blue-500/30 text-blue-300 shadow-[0_0_15px_rgba(59,130,246,0.15)]' : 'bg-slate-800/40 text-slate-400 hover:bg-slate-800/60 hover:text-slate-200 border border-transparent'}`}
               >
                 عارض SVGA
               </button>
               <button
                 onClick={() => setCurrentView('pag-viewer')}
-                className={`whitespace-nowrap px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-full text-[10px] sm:text-xs font-bold transition-all ${currentView === 'pag-viewer' ? 'bg-indigo-500/20 border border-indigo-500/30 text-indigo-300 shadow-[0_0_15px_rgba(99,102,241,0.15)]' : 'bg-slate-800/40 text-slate-400 hover:bg-slate-800/60 hover:text-slate-200 border border-transparent'}`}
+                className={`shrink-0 whitespace-nowrap px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-full text-[10.5px] sm:text-[11px] font-bold transition-all ${currentView === 'pag-viewer' ? 'bg-indigo-500/20 border border-indigo-500/30 text-indigo-300 shadow-[0_0_15px_rgba(99,102,241,0.15)]' : 'bg-slate-800/40 text-slate-400 hover:bg-slate-800/60 hover:text-slate-200 border border-transparent'}`}
               >
                 عارض PAG
               </button>
               <button
+                onClick={() => setCurrentView('vab')}
+                className={`shrink-0 whitespace-nowrap px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-full text-[10.5px] sm:text-[11px] font-bold transition-all ${currentView === 'vab' ? 'bg-cyan-500/20 border border-cyan-500/30 text-cyan-300 shadow-[0_0_15px_rgba(6,182,212,0.15)]' : 'bg-slate-800/40 text-slate-400 hover:bg-slate-800/60 hover:text-slate-200 border border-transparent'}`}
+              >
+                VAP
+              </button>
+              <button
+                onClick={() => setCurrentView('mp4-alpha')}
+                className={`shrink-0 whitespace-nowrap px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-full text-[10.5px] sm:text-[11px] font-bold transition-all ${currentView === 'mp4-alpha' ? 'bg-sky-500/20 border border-sky-500/30 text-sky-300 shadow-[0_0_15px_rgba(14,165,233,0.15)]' : 'bg-slate-800/40 text-slate-400 hover:bg-slate-800/60 hover:text-slate-200 border border-transparent'}`}
+              >
+                MP4 Alpha
+              </button>
+              <button
                 onClick={() => setCurrentView('apng-creator')}
-                className={`whitespace-nowrap px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-full text-[10px] sm:text-xs font-bold transition-all ${currentView === 'apng-creator' ? 'bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 shadow-[0_0_15px_rgba(16,185,129,0.15)]' : 'bg-slate-800/40 text-slate-400 hover:bg-slate-800/60 hover:text-slate-200 border border-transparent'}`}
+                className={`shrink-0 whitespace-nowrap px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-full text-[10.5px] sm:text-[11px] font-bold transition-all ${currentView === 'apng-creator' ? 'bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 shadow-[0_0_15px_rgba(16,185,129,0.15)]' : 'bg-slate-800/40 text-slate-400 hover:bg-slate-800/60 hover:text-slate-200 border border-transparent'}`}
               >
                 صانع APNG
               </button>
               <button
                 onClick={() => setCurrentView('format-converter')}
-                className={`whitespace-nowrap px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-full text-[10px] sm:text-xs font-bold transition-all ${currentView === 'format-converter' ? 'bg-indigo-500/20 border border-indigo-500/30 text-indigo-300 shadow-[0_0_15px_rgba(99,102,241,0.15)]' : 'bg-slate-800/40 text-slate-400 hover:bg-slate-800/60 hover:text-slate-200 border border-transparent'}`}
+                className={`shrink-0 whitespace-nowrap px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-full text-[10.5px] sm:text-[11px] font-bold transition-all ${currentView === 'format-converter' ? 'bg-indigo-500/20 border border-indigo-500/30 text-indigo-300 shadow-[0_0_15px_rgba(99,102,241,0.15)]' : 'bg-slate-800/40 text-slate-400 hover:bg-slate-800/60 hover:text-slate-200 border border-transparent'}`}
               >
                 تحويل الصيغ
               </button>
               <button
                 onClick={() => setCurrentView('converter')}
-                className={`whitespace-nowrap px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-full text-[10px] sm:text-xs font-bold transition-all ${currentView === 'converter' ? 'bg-indigo-500/20 border border-indigo-500/30 text-indigo-300 shadow-[0_0_15px_rgba(99,102,241,0.15)]' : 'bg-slate-800/40 text-slate-400 hover:bg-slate-800/60 hover:text-slate-200 border border-transparent'}`}
+                className={`shrink-0 whitespace-nowrap px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-full text-[10.5px] sm:text-[11px] font-bold transition-all ${currentView === 'converter' ? 'bg-indigo-500/20 border border-indigo-500/30 text-indigo-300 shadow-[0_0_15px_rgba(99,102,241,0.15)]' : 'bg-slate-800/40 text-slate-400 hover:bg-slate-800/60 hover:text-slate-200 border border-transparent'}`}
               >
                 تحويل فيديو
               </button>
               <button
                 onClick={() => setCurrentView('image-editor')}
-                className={`whitespace-nowrap px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-full text-[10px] sm:text-xs font-bold transition-all ${currentView === 'image-editor' ? 'bg-purple-500/20 border border-purple-500/30 text-purple-300 shadow-[0_0_15px_rgba(168,85,247,0.15)]' : 'bg-slate-800/40 text-slate-400 hover:bg-slate-800/60 hover:text-slate-200 border border-transparent'}`}
+                className={`shrink-0 whitespace-nowrap px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-full text-[10.5px] sm:text-[11px] font-bold transition-all ${currentView === 'image-editor' ? 'bg-purple-500/20 border border-purple-500/30 text-purple-300 shadow-[0_0_15px_rgba(168,85,247,0.15)]' : 'bg-slate-800/40 text-slate-400 hover:bg-slate-800/60 hover:text-slate-200 border border-transparent'}`}
               >
                 تعديل الصور
               </button>
               <button
                 onClick={() => setCurrentView('matcher')}
-                className={`whitespace-nowrap px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-full text-[10px] sm:text-xs font-bold transition-all ${currentView === 'matcher' ? 'bg-pink-500/20 border border-pink-500/30 text-pink-300 shadow-[0_0_15px_rgba(236,72,153,0.15)]' : 'bg-slate-800/40 text-slate-400 hover:bg-slate-800/60 hover:text-slate-200 border border-transparent'}`}
+                className={`shrink-0 whitespace-nowrap px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-full text-[10.5px] sm:text-[11px] font-bold transition-all ${currentView === 'matcher' ? 'bg-pink-500/20 border border-pink-500/30 text-pink-300 shadow-[0_0_15px_rgba(236,72,153,0.15)]' : 'bg-slate-800/40 text-slate-400 hover:bg-slate-800/60 hover:text-slate-200 border border-transparent'}`}
               >
                 تطابق الصور
               </button>
               {isAdmin && (
                 <button
                   onClick={() => setCurrentView('admin')}
-                  className={`whitespace-nowrap px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-full text-[10px] sm:text-xs font-bold transition-all ${currentView === 'admin' ? 'bg-amber-500/20 border border-amber-500/30 text-amber-300 shadow-[0_0_15px_rgba(245,158,11,0.15)]' : 'bg-slate-800/40 text-slate-400 hover:bg-slate-800/60 hover:text-slate-200 border border-transparent'}`}
+                  className={`shrink-0 whitespace-nowrap px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-full text-[10.5px] sm:text-[11px] font-bold transition-all ${currentView === 'admin' ? 'bg-amber-500/20 border border-amber-500/30 text-amber-300 shadow-[0_0_15px_rgba(245,158,11,0.15)]' : 'bg-slate-800/40 text-slate-400 hover:bg-slate-800/60 hover:text-slate-200 border border-transparent'}`}
                 >
                   لوحة التحكم
                 </button>
