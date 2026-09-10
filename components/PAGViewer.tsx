@@ -239,7 +239,7 @@ export const PAGViewer: React.FC<PAGViewerProps> = ({ file, onClear, originalFil
             tempCanvas.width = width || 512;
             tempCanvas.height = height || 512;
             
-            const tempView = await PAG.PAGView.init(pagFile, tempCanvas);
+            const tempView = await PAG.PAGView.init(pagFile, tempCanvas, { useCanvas2D: true });
             
             if (tempView) {
               const isCanvasBlank = (canvas: HTMLCanvasElement) => {
@@ -426,7 +426,7 @@ export const PAGViewer: React.FC<PAGViewerProps> = ({ file, onClear, originalFil
         if (canvasRef.current) {
           canvasRef.current.width = width;
           canvasRef.current.height = height;
-          pagView = await PAG.PAGView.init(pagFile, canvasRef.current);
+          pagView = await PAG.PAGView.init(pagFile, canvasRef.current, { useCanvas2D: true });
           if (!isMounted) return;
 
           pagViewRef.current = pagView;
@@ -863,33 +863,60 @@ export const PAGViewer: React.FC<PAGViewerProps> = ({ file, onClear, originalFil
       setExportProgress(0);
       setExportStatus('جاري تهيئة محرك الاستخراج...');
 
+      const wasPlaying = status === PlayerStatus.PLAYING;
       await pagViewRef.current.pause();
       setStatus(PlayerStatus.PAUSED);
 
       const zip = new JSZip();
-      
-      // We will loop from 0 to totalFrames and grab canvas frames
-      for (let i = 0; i < totalFrames; i++) {
-        setExportStatus(`جاري التقاط الإطار ${i + 1} من ${totalFrames}...`);
+      const width = videoSize?.width || pagFileRef.current.width() || 512;
+      const height = videoSize?.height || pagFileRef.current.height() || 512;
+
+      // Create a clean 2D canvas for compositing and reading frame data without WebGL buffer clears
+      const renderCanvas = document.createElement('canvas');
+      renderCanvas.width = width;
+      renderCanvas.height = height;
+      const renderCtx = renderCanvas.getContext('2d', { willReadFrequently: true });
+
+      const framesToExport = Math.max(1, totalFrames);
+
+      // Force a slight seek first to guarantee frame 0 triggers an active render and canvas update
+      await pagViewRef.current.setProgress(0.0001);
+      await pagViewRef.current.flush();
+
+      // Loop from 0 to framesToExport and grab true animation frames
+      for (let i = 0; i < framesToExport; i++) {
+        setExportStatus(`جاري التقاط الإطار ${i + 1} من ${framesToExport}...`);
         
-        const prog = i / (totalFrames - 1 || 1);
+        const prog = framesToExport > 1 ? i / (framesToExport - 1) : 0;
         await pagViewRef.current.setProgress(prog);
         await pagViewRef.current.flush();
         
-        // Wait a brief moment to ensure GPU flush
-        await new Promise(r => setTimeout(r, 60));
+        // Wait a tiny moment for 2D canvas frame synchronization
+        await new Promise(r => setTimeout(r, 25));
 
-        if (canvasRef.current) {
-          const dataUrl = canvasRef.current.toDataURL('image/png', 1.0);
-          const base64Data = dataUrl.replace(/^data:image\/(png|jpg);base64,/, "");
-          zip.file(`frame_${i.toString().padStart(5, '0')}.png`, base64Data, {base64: true});
+        let dataUrl = '';
+
+        if (canvasRef.current && renderCtx) {
+          // Clear canvas with full transparency for each frame
+          renderCtx.clearRect(0, 0, width, height);
+
+          // Draw the current PAG frame directly with full alpha transparency
+          renderCtx.drawImage(canvasRef.current, 0, 0, width, height);
+          dataUrl = renderCanvas.toDataURL('image/png');
+        } else if (canvasRef.current) {
+          dataUrl = canvasRef.current.toDataURL('image/png');
+        }
+
+        if (dataUrl && dataUrl.startsWith('data:image/png;base64,')) {
+          const base64Data = dataUrl.replace(/^data:image\/png;base64,/, "");
+          zip.file(`frame_${i.toString().padStart(5, '0')}.png`, base64Data, { base64: true });
         }
         
-        setExportProgress(Math.round(((i + 1) / totalFrames) * 100));
+        setExportProgress(Math.round(((i + 1) / framesToExport) * 100));
       }
 
       setExportStatus('جاري ضغط الملف وتحضير التحميل...');
-      const content = await zip.generateAsync({type: "blob"});
+      const content = await zip.generateAsync({ type: "blob" });
       
       const link = document.createElement('a');
       link.href = URL.createObjectURL(content);
@@ -897,8 +924,10 @@ export const PAGViewer: React.FC<PAGViewerProps> = ({ file, onClear, originalFil
       link.click();
 
       setExporting(false);
-      await pagViewRef.current.play();
-      setStatus(PlayerStatus.PLAYING);
+      if (wasPlaying) {
+        await pagViewRef.current.play();
+        setStatus(PlayerStatus.PLAYING);
+      }
     } catch (err) {
       console.error("PAG Export Error:", err);
       setExporting(false);
@@ -961,6 +990,7 @@ export const PAGViewer: React.FC<PAGViewerProps> = ({ file, onClear, originalFil
                 onClick={exportAsZip}
                 disabled={status !== PlayerStatus.PLAYING && status !== PlayerStatus.PAUSED || exporting}
                 className="group flex items-center gap-2 px-4 py-2 bg-blue-600/10 border border-blue-500/50 text-blue-400 rounded-xl text-xs font-bold hover:bg-blue-600/20 transition-all disabled:opacity-30 active:scale-95 shadow-[0_0_15px_rgba(59,130,246,0.05)]"
+                title="تصدير جميع الإطارات كصور PNG شفافة"
              >
                 <FileArchive size={16} />
                 تصدير لـ PNG
@@ -1009,6 +1039,7 @@ export const PAGViewer: React.FC<PAGViewerProps> = ({ file, onClear, originalFil
             </div>
           )}
           <canvas 
+            key={`${file.name}-${file.url}`}
             ref={canvasRef} 
             className="max-w-full max-h-full object-contain block relative shadow-xl rounded-xl"
             style={{ width: videoSize ? `${videoSize.width}px` : 'auto', height: videoSize ? `${videoSize.height}px` : 'auto' }}
