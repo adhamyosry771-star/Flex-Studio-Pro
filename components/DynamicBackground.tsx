@@ -7,16 +7,26 @@ interface DynamicBackgroundProps {
 }
 
 export const DynamicBackground: React.FC<DynamicBackgroundProps> = ({ url, overlayOpacity = 0.72 }) => {
+  const cleanUrl = url ? url.split('?')[0].split('#')[0].toLowerCase() : '';
   const isVideo = url ? (
-    url.toLowerCase().endsWith('.mp4') || 
-    url.toLowerCase().endsWith('.webm') || 
-    url.toLowerCase().endsWith('.ogg')
+    cleanUrl.endsWith('.mp4') || 
+    cleanUrl.endsWith('.webm') || 
+    cleanUrl.endsWith('.ogg') || 
+    cleanUrl.endsWith('.mov') ||
+    url.toLowerCase().includes('.mp4') ||
+    url.toLowerCase().includes('.webm')
   ) : false;
+
+  const videoType = cleanUrl.endsWith('.webm') ? 'video/webm' : 'video/mp4';
 
   return (
     <div 
-      className="fixed inset-0 z-0 overflow-hidden pointer-events-none bg-slate-950"
-      style={{ backgroundColor: '#020617' }}
+      className="fixed inset-0 z-0 overflow-hidden pointer-events-none bg-slate-950 isolate"
+      style={{ 
+        backgroundColor: '#020617',
+        transform: 'translate3d(0, 0, 0)',
+        WebkitTransform: 'translate3d(0, 0, 0)'
+      }}
     >
       {url && (
         isVideo ? (
@@ -25,31 +35,53 @@ export const DynamicBackground: React.FC<DynamicBackgroundProps> = ({ url, overl
             loop
             muted
             playsInline
-            className="absolute min-w-full min-h-full object-cover"
+            // @ts-ignore
+            webkit-playsinline="true"
+            disablePictureInPicture
+            src={url}
+            className="absolute inset-0 w-full h-full object-cover z-[1] pointer-events-none"
+            style={{
+              transform: 'translate3d(0, 0, 0)',
+              WebkitTransform: 'translate3d(0, 0, 0)'
+            }}
           >
-            <source src={url} type={`video/${url.split('.').pop()}`} />
+            <source src={url} type={videoType} />
           </video>
         ) : (
           <img 
             src={url} 
             alt="" 
-            className="absolute min-w-full min-h-full object-cover"
+            className="absolute inset-0 w-full h-full object-cover z-[1] pointer-events-none"
             referrerPolicy="no-referrer"
+            style={{
+              transform: 'translate3d(0, 0, 0)',
+              WebkitTransform: 'translate3d(0, 0, 0)'
+            }}
           />
         )
       )}
       
-      {/* Black Header/Overlay for Luxury Look */}
+      {/* 1. Primary Solid Dark Overlay - exactly original color and opacity */}
       <div 
-        className="absolute inset-0 bg-slate-950" 
+        className="absolute inset-0 z-[10] pointer-events-none" 
         style={{ 
           opacity: overlayOpacity,
-          backgroundColor: '#020617'
+          backgroundColor: '#020617',
+          backdropFilter: 'blur(0.5px)',
+          WebkitBackdropFilter: 'blur(0.5px)',
+          transform: 'translate3d(0, 0, 1px)',
+          WebkitTransform: 'translate3d(0, 0, 1px)'
         }}
-      ></div>
+      />
       
-      {/* Subtle Gradient for depth */}
-      <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-slate-950/30"></div>
+      {/* 2. Secondary Depth Gradient - restored to exact original values */}
+      <div 
+        className="absolute inset-0 z-[20] pointer-events-none bg-gradient-to-t from-slate-950/80 via-transparent to-slate-950/30"
+        style={{
+          transform: 'translate3d(0, 0, 2px)',
+          WebkitTransform: 'translate3d(0, 0, 2px)'
+        }}
+      />
     </div>
   );
 };
